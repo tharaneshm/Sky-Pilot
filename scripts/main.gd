@@ -47,6 +47,9 @@ var _environment: Environment
 var _clouds: Array[Node3D] = []
 var _rain: GPUParticles3D
 var _propeller: Node3D
+var _propeller_blur: MeshInstance3D
+var _landing_dust: GPUParticles3D
+var _cockpit_needles: Array[MeshInstance3D] = []
 var _fps_label: Label
 var _settings := ConfigFile.new()
 var _quality := 1
@@ -77,6 +80,9 @@ func _process(delta: float) -> void:
 	aircraft.set_touch_input(_touch_pitch, _touch_roll, _touch_yaw, _braking)
 	if is_instance_valid(_propeller):
 		_propeller.rotate_object_local(Vector3.BACK, deg_to_rad(aircraft.engine_rpm * 6.0 * delta))
+	if is_instance_valid(_propeller_blur):
+		_propeller_blur.visible = aircraft.throttle > 0.22
+	_update_cockpit_instruments()
 	if is_instance_valid(throttle_slider):
 		throttle_slider.value = aircraft.throttle
 	_update_camera(delta)
@@ -135,8 +141,14 @@ func _build_world() -> void:
 	sky.sky_material = sky_material
 	_environment.sky = sky
 	_environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	_environment.ambient_light_energy = 0.78
 	_environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	_environment.fog_enabled = false
+	_environment.tonemap_exposure = 1.0
+	_environment.fog_enabled = true
+	_environment.fog_light_color = Color(0.66, 0.75, 0.83)
+	_environment.fog_density = 0.0012
+	_environment.fog_sky_affect = 0.25
+	_environment.fog_aerial_perspective = 0.28
 	world_environment.environment = _environment
 	add_child(world_environment)
 
@@ -161,8 +173,20 @@ func _add_airport(origin: Vector3, airport_name: String, yaw: float) -> void:
 	for i in range(-8, 9):
 		var p := origin + runway_basis * Vector3(0, 0.18, i * 39.0)
 		_add_box(self, "Runway Centreline", p, Vector3(1.5, 0.04, 20), Color(0.92, 0.92, 0.83), false, yaw)
+	# Threshold bars and touchdown-zone aiming marks.
+	for side in [-1.0, 1.0]:
+		var end_z := side * 326.0
+		for stripe in range(-4, 5):
+			var stripe_pos := origin + runway_basis * Vector3(stripe * 3.0, 0.19, end_z)
+			_add_box(self, "Runway Threshold Mark", stripe_pos, Vector3(1.5, 0.035, 18.0), Color(0.94, 0.94, 0.88), false, yaw)
+		for zone_z in [side * 205.0, side * 230.0]:
+			for stripe in [-1.0, 1.0]:
+				var zone_pos := origin + runway_basis * Vector3(stripe * 12.0, 0.19, zone_z)
+				_add_box(self, "Touchdown Zone Mark", zone_pos, Vector3(1.2, 0.035, 10.0), Color(0.92, 0.92, 0.86), false, yaw)
 	for side in [-1.0, 1.0]:
 		_add_box(self, "Runway Edge", origin + runway_basis * Vector3(side * 18.0, 0.18, 0), Vector3(0.45, 0.04, 700), Color(0.9, 0.9, 0.84), false, yaw)
+	_add_box(self, "Taxiway", origin + runway_basis * Vector3(52, 0.06, 0), Vector3(16, 0.12, 480), Color(0.19, 0.20, 0.20), true, yaw)
+	_add_box(self, "Apron", origin + runway_basis * Vector3(78, 0.07, -220), Vector3(115, 0.14, 105), Color(0.27, 0.28, 0.28), true, yaw)
 	_add_box(self, "Terminal", origin + Vector3(85, 9, -235), Vector3(95, 18, 65), Color(0.47, 0.55, 0.62), true)
 	_add_box(self, "Terminal Glass", origin + Vector3(85, 8, -201), Vector3(74, 8, 0.8), Color(0.12, 0.32, 0.44), false)
 	_add_box(self, "Hangar", origin + Vector3(-85, 9, -230), Vector3(65, 18, 55), Color(0.55, 0.57, 0.59), true)
@@ -229,10 +253,10 @@ func _add_ocean() -> void:
 func _add_cloud_layer() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 77
-	for i in range(18):
+	for i in range(10 if _quality == 0 else 15 if _quality == 1 else 18):
 		var cloud := Node3D.new()
 		cloud.position = Vector3(rng.randf_range(-2200, 2200), rng.randf_range(450, 850), rng.randf_range(-2200, 2200))
-		for j in range(4):
+		for j in range(3):
 			var puff := MeshInstance3D.new()
 			var sphere := SphereMesh.new()
 			sphere.radius = rng.randf_range(22, 42)
@@ -315,10 +339,11 @@ func _build_aircraft() -> void:
 
 	# Cockpit panel and six primary flight instruments, facing the seated pilot.
 	_add_aircraft_part(aircraft, Vector3(0, 0.30, -1.72), Vector3(1.32, 0.52, 0.13), dark)
+	_cockpit_needles.clear()
 	for gauge_index in range(6):
 		var gauge_x := -0.48 + float(gauge_index % 3) * 0.48
 		var gauge_y := 0.40 + (0.14 if gauge_index < 3 else -0.14)
-		_add_cockpit_gauge(aircraft, Vector3(gauge_x, gauge_y, -1.81), gauge_index)
+		_cockpit_needles.append(_add_cockpit_gauge(aircraft, Vector3(gauge_x, gauge_y, -1.81), gauge_index))
 
 	# Main high wing and tail surfaces, sized close to the Skyhawk's published span.
 	_add_aircraft_part(aircraft, Vector3(0, 1.02, -0.28), Vector3(10.97, 0.16, 1.62), white)
@@ -340,6 +365,18 @@ func _build_aircraft() -> void:
 	_propeller.name = "Propeller"
 	_propeller.position = Vector3(0, 0.10, -3.42)
 	aircraft.add_child(_propeller)
+	_propeller_blur = MeshInstance3D.new()
+	var blur_mesh := SphereMesh.new()
+	blur_mesh.radius = 0.5
+	blur_mesh.height = 1.0
+	_propeller_blur.mesh = blur_mesh
+	_propeller_blur.scale = Vector3(1.45, 1.45, 0.025)
+	var blur_material := StandardMaterial3D.new()
+	blur_material.albedo_color = Color(0.76, 0.84, 0.91, 0.16)
+	blur_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	blur_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_propeller_blur.material_override = blur_material
+	_propeller.add_child(_propeller_blur)
 	_add_aircraft_part(_propeller, Vector3(0, 0, 0), Vector3(0.12, 1.62, 0.10), dark)
 	_add_aircraft_part(_propeller, Vector3(0, 0, 0), Vector3(1.62, 0.12, 0.10), dark)
 	_add_aircraft_mesh_part(_propeller, Vector3.ZERO, Vector3(0.22, 0.24, 0.24), white, "Spinner", 90.0)
@@ -347,6 +384,37 @@ func _build_aircraft() -> void:
 	# Navigation lights are small emissive markers, not expensive point lights.
 	_add_aircraft_mesh_part(aircraft, Vector3(-5.35, 1.02, -0.28), Vector3(0.12, 0.12, 0.12), Color(0.9, 0.06, 0.04), "LeftNavLight", 0.0, true)
 	_add_aircraft_mesh_part(aircraft, Vector3(5.35, 1.02, -0.28), Vector3(0.12, 0.12, 0.12), Color(0.05, 0.22, 0.95), "RightNavLight", 0.0, true)
+
+	# One-shot tyre smoke/dust effect on runway contact; quality-scaled at runtime.
+	_landing_dust = GPUParticles3D.new()
+	_landing_dust.name = "LandingDust"
+	_landing_dust.position = Vector3(0, -1.05, 0.45)
+	_landing_dust.amount = 48
+	_landing_dust.lifetime = 1.1
+	_landing_dust.one_shot = true
+	_landing_dust.explosiveness = 0.85
+	_landing_dust.emitting = false
+	var dust_process := ParticleProcessMaterial.new()
+	dust_process.direction = Vector3.UP
+	dust_process.spread = 38.0
+	dust_process.initial_velocity_min = 0.8
+	dust_process.initial_velocity_max = 2.8
+	dust_process.gravity = Vector3(0, -2.5, 0)
+	dust_process.scale_min = 0.08
+	dust_process.scale_max = 0.24
+	dust_process.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+	dust_process.emission_sphere_radius = 0.35
+	_landing_dust.process_material = dust_process
+	var dust_mesh := SphereMesh.new()
+	dust_mesh.radius = 0.5
+	dust_mesh.height = 1.0
+	var dust_material := StandardMaterial3D.new()
+	dust_material.albedo_color = Color(0.58, 0.52, 0.42, 0.42)
+	dust_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	dust_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	dust_mesh.material = dust_material
+	_landing_dust.draw_pass_1 = dust_mesh
+	aircraft.add_child(_landing_dust)
 	add_child(aircraft)
 
 func _add_aircraft_part(parent: Node3D, pos: Vector3, size: Vector3, color: Color) -> void:
@@ -362,7 +430,7 @@ func _add_aircraft_part(parent: Node3D, pos: Vector3, size: Vector3, color: Colo
 	mesh_instance.material_override = material
 	parent.add_child(mesh_instance)
 
-func _add_cockpit_gauge(parent: Node3D, pos: Vector3, gauge_index: int) -> void:
+func _add_cockpit_gauge(parent: Node3D, pos: Vector3, gauge_index: int) -> MeshInstance3D:
 	var face := MeshInstance3D.new()
 	face.position = pos
 	face.rotation_degrees.x = 90.0
@@ -386,6 +454,23 @@ func _add_cockpit_gauge(parent: Node3D, pos: Vector3, gauge_index: int) -> void:
 	needle_material.albedo_color = Color(0.12, 0.12, 0.12)
 	needle.material_override = needle_material
 	parent.add_child(needle)
+	return needle
+
+func _update_cockpit_instruments() -> void:
+	if _cockpit_needles.size() < 6 or not is_instance_valid(aircraft):
+		return
+	var altitude_ft := aircraft.altitude * 3.28084
+	var vertical_fpm := aircraft.vertical_speed * 196.85
+	var angles := [
+		clampf(aircraft.indicated_speed_kts / 160.0, 0.0, 1.0) * 270.0 - 135.0,
+		clampf(aircraft.rotation_degrees.x, -25.0, 25.0) * 2.5,
+		fposmod(altitude_ft / 10000.0 * 360.0, 360.0),
+		clampf(aircraft.rotation_degrees.z, -45.0, 45.0) * 2.0,
+		aircraft.heading,
+		clampf(vertical_fpm / 2000.0, -1.0, 1.0) * 135.0
+	]
+	for i in range(6):
+		_cockpit_needles[i].rotation_degrees.z = -angles[i]
 
 func _add_aircraft_mesh_part(parent: Node3D, pos: Vector3, size: Vector3, color: Color, node_name: String, rotation_x: float = 0.0, emissive: bool = false) -> void:
 	var mesh_instance := MeshInstance3D.new()
@@ -826,6 +911,8 @@ func _check_mission_progress() -> void:
 		status_label.text = "APPROACH THE RUNWAY AND LAND"
 
 func _on_touchdown(impact_speed: float) -> void:
+	if is_instance_valid(_landing_dust) and impact_speed < 4.5:
+		_landing_dust.restart()
 	_effect_frequency = 190.0 if impact_speed < 3.0 else 115.0
 	_effect_remaining = 0.32
 	var quality := clampf(1.0 - impact_speed / 9.0, 0.0, 1.0)
