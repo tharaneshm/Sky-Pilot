@@ -46,6 +46,7 @@ var _sun: DirectionalLight3D
 var _environment: Environment
 var _clouds: Array[Node3D] = []
 var _rain: GPUParticles3D
+var _propeller: Node3D
 var _fps_label: Label
 var _settings := ConfigFile.new()
 var _quality := 1
@@ -74,6 +75,8 @@ func _process(delta: float) -> void:
 	if not is_instance_valid(aircraft):
 		return
 	aircraft.set_touch_input(_touch_pitch, _touch_roll, _touch_yaw, _braking)
+	if is_instance_valid(_propeller):
+		_propeller.rotate_object_local(Vector3.BACK, deg_to_rad(aircraft.engine_rpm * 6.0 * delta))
 	if is_instance_valid(throttle_slider):
 		throttle_slider.value = aircraft.throttle
 	_update_camera(delta)
@@ -310,6 +313,13 @@ func _build_aircraft() -> void:
 	_add_aircraft_part(aircraft, Vector3(0, 0.94, -0.76), Vector3(1.18, 0.08, 0.12), dark)
 	_add_aircraft_part(aircraft, Vector3(0, 0.50, 0.25), Vector3(0.88, 0.07, 0.10), red)
 
+	# Cockpit panel and six primary flight instruments, facing the seated pilot.
+	_add_aircraft_part(aircraft, Vector3(0, 0.30, -1.72), Vector3(1.32, 0.52, 0.13), dark)
+	for gauge_index in range(6):
+		var gauge_x := -0.48 + float(gauge_index % 3) * 0.48
+		var gauge_y := 0.40 + (0.14 if gauge_index < 3 else -0.14)
+		_add_cockpit_gauge(aircraft, Vector3(gauge_x, gauge_y, -1.81), gauge_index)
+
 	# Main high wing and tail surfaces, sized close to the Skyhawk's published span.
 	_add_aircraft_part(aircraft, Vector3(0, 1.02, -0.28), Vector3(10.97, 0.16, 1.62), white)
 	_add_aircraft_part(aircraft, Vector3(0, 1.10, -0.28), Vector3(10.70, 0.035, 0.045), red)
@@ -351,6 +361,31 @@ func _add_aircraft_part(parent: Node3D, pos: Vector3, size: Vector3, color: Colo
 	material.roughness = 0.48
 	mesh_instance.material_override = material
 	parent.add_child(mesh_instance)
+
+func _add_cockpit_gauge(parent: Node3D, pos: Vector3, gauge_index: int) -> void:
+	var face := MeshInstance3D.new()
+	face.position = pos
+	face.rotation_degrees.x = 90.0
+	var disc := CylinderMesh.new()
+	disc.top_radius = 0.105
+	disc.bottom_radius = 0.105
+	disc.height = 0.025
+	disc.radial_segments = 20
+	face.mesh = disc
+	var material := StandardMaterial3D.new()
+	material.albedo_color = Color(0.82, 0.84, 0.78)
+	material.roughness = 0.72
+	face.material_override = material
+	parent.add_child(face)
+	var needle := MeshInstance3D.new()
+	needle.position = pos + Vector3(0, 0, -0.018)
+	var needle_mesh := BoxMesh.new()
+	needle_mesh.size = Vector3(0.012, 0.095, 0.012)
+	needle.mesh = needle_mesh
+	var needle_material := StandardMaterial3D.new()
+	needle_material.albedo_color = Color(0.12, 0.12, 0.12)
+	needle.material_override = needle_material
+	parent.add_child(needle)
 
 func _add_aircraft_mesh_part(parent: Node3D, pos: Vector3, size: Vector3, color: Color, node_name: String, rotation_x: float = 0.0, emissive: bool = false) -> void:
 	var mesh_instance := MeshInstance3D.new()
