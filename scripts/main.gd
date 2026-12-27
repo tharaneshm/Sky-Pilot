@@ -872,7 +872,7 @@ func _input(event: InputEvent) -> void:
 			_joystick_active = false
 			_touch_pitch = 0.0
 			_touch_roll = 0.0
-			_joystick_knob.position = Vector2(281, view_size.y - 132.0)
+			_joystick_knob.position = Vector2(281, -132.0)
 	elif event is InputEventScreenDrag and _joystick_active:
 		_update_joystick(event.position)
 	if event.is_action_pressed("camera_cycle"):
