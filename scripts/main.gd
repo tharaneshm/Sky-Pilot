@@ -603,13 +603,24 @@ func _set_sensitivity(value: float) -> void:
 	_save_settings()
 
 func _set_quality(index: int) -> void:
-	_quality = index
-	var scale: float = [0.72, 0.88, 1.0][index]
+	# Three scalable presets: preserve frame time on mobile before adding costly effects.
+	_quality = clampi(index, 0, 2)
+	var scale: float = [0.72, 0.88, 1.0][_quality]
 	get_viewport().scaling_3d_scale = scale
 	_environment.sdfgi_enabled = false
 	_environment.volumetric_fog_enabled = false
+
+	# Real-time directional shadows are disabled on Low and enabled on higher tiers.
+	# Keep the shadow distance bounded so distant scenery does not consume GPU time.
+	_sun.shadow_enabled = _quality >= 1
+	_sun.directional_shadow_max_distance = [0.0, 1800.0, 2600.0][_quality]
+	_sun.shadow_bias = 0.06
+	_sun.shadow_normal_bias = 1.5
+
 	for cloud in _clouds:
-		cloud.visible = index > 0
+		cloud.visible = _quality > 0
+	if is_instance_valid(_rain):
+		_rain.amount = [100, 240, 360][_quality]
 	_save_settings()
 
 func _set_weather(mode: int) -> void:
