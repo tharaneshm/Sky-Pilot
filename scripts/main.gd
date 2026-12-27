@@ -787,7 +787,7 @@ func _update_joystick(screen_position: Vector2) -> void:
 	var offset := (screen_position - center).limit_length(58.0)
 	_touch_roll = clampf(offset.x / 58.0, -1.0, 1.0)
 	_touch_pitch = clampf(-offset.y / 58.0, -1.0, 1.0)
-	_joystick_knob.position = Vector2(281, view_size.y - 132.0) + offset
+	_joystick_knob.position = Vector2(281, -132.0) + offset
 
 func _set_aircraft_type(index: int) -> void:
 	_aircraft_type = clampi(index, 0, 2)
