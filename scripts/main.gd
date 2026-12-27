@@ -25,6 +25,7 @@ var _aircraft_type := 0
 var weather_button: Button
 var day_button: Button
 var camera_button: Button
+var _flaps_button: Button
 var audio_player: AudioStreamPlayer
 var audio_playback: AudioStreamGeneratorPlayback
 var _audio_phase := 0.0
@@ -83,6 +84,8 @@ func _process(delta: float) -> void:
 	if is_instance_valid(_propeller_blur):
 		_propeller_blur.visible = aircraft.throttle > 0.22
 	_update_cockpit_instruments()
+	if is_instance_valid(_flaps_button):
+		_flaps_button.text = "FLAPS %d°" % aircraft.flap_setting_deg
 	if is_instance_valid(throttle_slider):
 		throttle_slider.value = aircraft.throttle
 	_update_camera(delta)
@@ -609,8 +612,8 @@ func _build_hud() -> void:
 
 	var gear := _make_button(root, "FIXED GEAR", Vector2(-364, -286), Vector2(78, 52))
 	gear.disabled = true
-	var flaps := _make_button(root, "FLAPS 0°", Vector2(-278, -286), Vector2(78, 52))
-	flaps.pressed.connect(aircraft.cycle_flaps)
+	_flaps_button = _make_button(root, "FLAPS 0°", Vector2(-278, -286), Vector2(78, 52))
+	_flaps_button.pressed.connect(aircraft.cycle_flaps)
 	var reset := _make_button(root, "RESET", Vector2(-192, -286), Vector2(78, 52))
 	reset.pressed.connect(_reset_flight)
 	camera_button = _make_button(root, "CAM", Vector2(-106, -286), Vector2(70, 52))
