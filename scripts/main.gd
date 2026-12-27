@@ -14,7 +14,14 @@ var mission_label: Label
 var throttle_slider: HSlider
 var sensitivity_slider: HSlider
 var mission_picker: OptionButton
+var plane_picker: OptionButton
 var quality_picker: OptionButton
+var _joystick_base: Panel
+var _joystick_knob: Panel
+var _joystick_active := false
+var _streamed_chunks: Dictionary = {}
+var _stream_timer := 0.0
+var _aircraft_type := 0
 var weather_button: Button
 var day_button: Button
 var camera_button: Button
@@ -67,6 +74,7 @@ func _process(delta: float) -> void:
 	_update_camera(delta)
 	_update_hud()
 	_update_world(delta)
+	_update_streaming(delta)
 	_update_engine_audio()
 	if _mission_started and not _mission_complete:
 		_mission_time += delta
@@ -422,10 +430,18 @@ func _build_hud() -> void:
 	mission_picker = OptionButton.new()
 	mission_picker.position = Vector2(22, 226)
 	mission_picker.size = Vector2(190, 34)
-	for mission_name in ["Free Flight", "Takeoff Training", "Circuit & Landing", "Waypoint Run", "Cross-Country"]:
+	for mission_name in ["Free Flight", "Takeoff Training", "Climb & Turn", "Circuit & Landing", "Waypoint Run", "Soft Landing", "Coastal Navigation", "Mountain Pass", "Cross-Country", "Night Landing", "Bad Weather Landing"]:
 		mission_picker.add_item(mission_name)
 	mission_picker.item_selected.connect(_start_mission)
 	root.add_child(mission_picker)
+	plane_picker = OptionButton.new()
+	plane_picker.position = Vector2(233, 320)
+	plane_picker.size = Vector2(150, 34)
+	plane_picker.add_item("Trainer")
+	plane_picker.add_item("Airliner")
+	plane_picker.add_item("Jet")
+	plane_picker.item_selected.connect(_set_aircraft_type)
+	root.add_child(plane_picker)
 
 	var start_button := _make_button(root, "START", Vector2(22, 266), Vector2(90, 42), false)
 	start_button.pressed.connect(func(): _start_mission(mission_picker.selected))
@@ -464,6 +480,7 @@ func _build_hud() -> void:
 	quality_picker.select(_quality)
 	quality_picker.item_selected.connect(_set_quality)
 	root.add_child(quality_picker)
+	_make_joystick(root)
 
 	var controls := Label.new()
 	controls.text = "KEYBOARD: W/S pitch • A/D roll • Q/E yaw • R/F throttle • G gear • V flaps • C camera"
@@ -536,7 +553,7 @@ func _update_hud() -> void:
 	_fps_label.text = "%d FPS" % Engine.get_frames_per_second()
 	var waypoint_distance := aircraft.global_position.distance_to(_waypoint)
 	mission_label.text = "MISSION: %s\n%s  |  WAYPOINT %0.1f km  |  SCORE %d" % [
-		["FREE FLIGHT", "TAKEOFF TRAINING", "CIRCUIT & LANDING", "WAYPOINT RUN", "CROSS-COUNTRY"][_mission_id],
+		["FREE FLIGHT", "TAKEOFF TRAINING", "CLIMB & TURN", "CIRCUIT & LANDING", "WAYPOINT RUN", "SOFT LANDING", "COASTAL NAV", "MOUNTAIN PASS", "CROSS-COUNTRY", "NIGHT LANDING", "BAD WEATHER LANDING"][_mission_id],
 		"COMPLETE" if _mission_complete else "IN PROGRESS" if _mission_started else "READY",
 		waypoint_distance / 1000.0, _mission_score
 	]
@@ -607,7 +624,7 @@ func _toggle_day_night() -> void:
 	day_button.text = "DAY" if _night_mode else "NIGHT"
 
 func _start_mission(index: int) -> void:
-	_mission_id = clampi(index, 0, 4)
+	_mission_id = clampi(index, 0, 10)
 	_mission_started = _mission_id != 0
 	_mission_complete = false
 	_mission_score = 0
@@ -626,8 +643,26 @@ func _start_mission(index: int) -> void:
 			_waypoint = Vector3(0, 160, -1500)
 			status_label.text = "WAYPOINT RUN: FLY THROUGH THE RING"
 		4:
+			_waypoint = Vector3(0, 160, -1500)
+			status_label.text = "WAYPOINT RUN: FLY THROUGH THE RING"
+		5:
+			_waypoint = Vector3(0, 2, 250)
+			status_label.text = "SOFT LANDING: RETURN TO THE RUNWAY"
+		6:
+			_waypoint = Vector3(-900, 180, -900)
+			status_label.text = "COASTAL NAVIGATION: REACH THE COAST MARKER"
+		7:
+			_waypoint = Vector3(1850, 220, -1500)
+			status_label.text = "MOUNTAIN PASS: CLEAR THE RIDGELINE"
+		8:
 			_waypoint = Vector3(1350, 180, -1500)
 			status_label.text = "CROSS-COUNTRY: FLY TO HIGHLAND"
+		9:
+			_waypoint = Vector3(0, 2, 250)
+			status_label.text = "NIGHT LANDING: RETURN TO COASTAL AIRPORT"
+		10:
+			_waypoint = Vector3(0, 2, 250)
+			status_label.text = "WEATHER LANDING: RETURN TO COASTAL AIRPORT"
 	if is_instance_valid(_waypoint_marker):
 		_waypoint_marker.position = _waypoint
 	_message_timer = 5.0
@@ -638,19 +673,18 @@ func _check_mission_progress() -> void:
 		_mission_complete = true
 		_mission_score = 1000
 		status_label.text = "TAKEOFF CHALLENGE COMPLETE"
-	elif _mission_id in [2, 3, 4] and distance < (55.0 if _mission_id == 3 else 110.0):
-		if _mission_id == 3:
-			_mission_score = 500
-			_mission_complete = true
-			status_label.text = "WAYPOINT CLEARED — RETURN TO LAND"
-		elif _mission_id == 4:
-			_mission_score = 750
-			_mission_complete = true
-			status_label.text = "CROSS-COUNTRY COMPLETE"
-		else:
-			_waypoint = Vector3(0, 2, 250)
-			_waypoint_marker.position = _waypoint
-			status_label.text = "MARKER REACHED — LAND AT COASTAL AIRPORT"
+	elif _mission_id == 2 and distance < 100.0 and aircraft.altitude > 100.0:
+		_mission_complete = true
+		_mission_score = 800
+		status_label.text = "CLIMB AND TURN COMPLETE"
+	elif _mission_id in [3, 4, 6, 7, 8] and distance < 100.0:
+		_mission_score = 500 if _mission_id != 8 else 750
+		_mission_complete = true
+		status_label.text = "WAYPOINT CLEARED — MISSION COMPLETE"
+	elif _mission_id in [5, 9, 10] and distance < 100.0:
+		_waypoint = Vector3(0, 2, 250)
+		_waypoint_marker.position = _waypoint
+		status_label.text = "APPROACH THE RUNWAY AND LAND"
 
 func _on_touchdown(impact_speed: float) -> void:
 	var quality := clampf(1.0 - impact_speed / 9.0, 0.0, 1.0)
@@ -661,7 +695,7 @@ func _on_touchdown(impact_speed: float) -> void:
 		status_label.text = "SAFE LANDING  +%d" % int(quality * 500.0)
 	else:
 		status_label.text = "HARD LANDING"
-	if _mission_id == 2 and _mission_started:
+	if _mission_id in [3, 5, 9, 10] and _mission_started:
 		_mission_complete = true
 		status_label.text = "MISSION COMPLETE  SCORE %d" % _mission_score
 	_message_timer = 8.0
@@ -680,10 +714,128 @@ func _reset_flight() -> void:
 	status_label.text = "AIRCRAFT RESET"
 	_message_timer = 3.0
 
+func _make_joystick(root: Control) -> void:
+	_joystick_base = Panel.new()
+	_joystick_base.anchor_top = 1.0
+	_joystick_base.anchor_bottom = 1.0
+	_joystick_base.position = Vector2(235, -178)
+	_joystick_base.size = Vector2(148, 148)
+	var base_style := StyleBoxFlat.new()
+	base_style.bg_color = Color(0.04, 0.08, 0.12, 0.48)
+	base_style.border_color = Color(0.85, 0.92, 1.0, 0.7)
+	base_style.set_border_width_all(2)
+	base_style.set_corner_radius_all(74)
+	_joystick_base.add_theme_stylebox_override("panel", base_style)
+	root.add_child(_joystick_base)
+	_joystick_knob = Panel.new()
+	_joystick_knob.anchor_top = 1.0
+	_joystick_knob.anchor_bottom = 1.0
+	_joystick_knob.position = Vector2(281, -132)
+	_joystick_knob.size = Vector2(56, 56)
+	var knob_style := StyleBoxFlat.new()
+	knob_style.bg_color = Color(0.32, 0.66, 0.88, 0.82)
+	knob_style.border_color = Color.WHITE
+	knob_style.set_border_width_all(2)
+	knob_style.set_corner_radius_all(28)
+	_joystick_knob.add_theme_stylebox_override("panel", knob_style)
+	root.add_child(_joystick_knob)
+
+func _update_joystick(screen_position: Vector2) -> void:
+	var view_size := get_viewport().get_visible_rect().size
+	var center := Vector2(309, view_size.y - 104)
+	var offset := (screen_position - center).limit_length(58.0)
+	_touch_roll = clampf(offset.x / 58.0, -1.0, 1.0)
+	_touch_pitch = clampf(-offset.y / 58.0, -1.0, 1.0)
+	_joystick_knob.position = Vector2(281, view_size.y - 132.0) + offset
+
+func _set_aircraft_type(index: int) -> void:
+	_aircraft_type = clampi(index, 0, 2)
+	match _aircraft_type:
+		0:
+			aircraft.max_thrust = 4500.0
+			aircraft.mass_kg = 1120.0
+			aircraft.wing_area = 16.2
+			aircraft.stall_speed_kts = 48.0
+			aircraft.stall_angle_deg = 15.0
+		1:
+			aircraft.max_thrust = 185000.0
+			aircraft.mass_kg = 45000.0
+			aircraft.wing_area = 180.0
+			aircraft.stall_speed_kts = 118.0
+			aircraft.stall_angle_deg = 14.0
+		2:
+			aircraft.max_thrust = 118000.0
+			aircraft.mass_kg = 16000.0
+			aircraft.wing_area = 65.0
+			aircraft.stall_speed_kts = 105.0
+			aircraft.stall_angle_deg = 13.0
+	status_label.text = ["TRAINER SELECTED", "AIRLINER SELECTED", "JET SELECTED"][_aircraft_type]
+	_message_timer = 3.0
+
+func _update_streaming(delta: float) -> void:
+	_stream_timer -= delta
+	if _stream_timer > 0.0:
+		return
+	_stream_timer = 1.0
+	var cx := int(floor(aircraft.global_position.x / 500.0))
+	var cz := int(floor(aircraft.global_position.z / 500.0))
+	for x in range(cx - 2, cx + 3):
+		for z in range(cz - 2, cz + 3):
+			var key := str(x) + "," + str(z)
+			if not _streamed_chunks.has(key):
+				_streamed_chunks[key] = _create_world_chunk(x, z)
+	for key in _streamed_chunks.keys():
+		var coords: PackedStringArray = key.split(",")
+		if abs(int(coords[0]) - cx) > 2 or abs(int(coords[1]) - cz) > 2:
+			var old_chunk: Node = _streamed_chunks[key]
+			old_chunk.queue_free()
+			_streamed_chunks.erase(key)
+
+func _create_world_chunk(cx: int, cz: int) -> Node3D:
+	var chunk := Node3D.new()
+	chunk.name = "WorldChunk_%d_%d" % [cx, cz]
+	chunk.position = Vector3(cx * 500.0, 0, cz * 500.0)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = absi(hash(Vector2i(cx, cz)))
+	var building_mesh := BoxMesh.new()
+	building_mesh.size = Vector3(1, 1, 1)
+	var multimesh := MultiMesh.new()
+	multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	multimesh.mesh = building_mesh
+	multimesh.instance_count = 8
+	for i in range(8):
+		var h := rng.randf_range(12.0, 55.0)
+		var w := rng.randf_range(18.0, 34.0)
+		var d := rng.randf_range(18.0, 34.0)
+		var p := Vector3(rng.randf_range(-220, 220), h * 0.5, rng.randf_range(-220, 220))
+		multimesh.set_instance_transform(i, Transform3D(Basis().scaled(Vector3(w, h, d)), p))
+	var buildings := MultiMeshInstance3D.new()
+	buildings.multimesh = multimesh
+	buildings.visibility_range_end = 1600.0
+	var material := StandardMaterial3D.new()
+	material.albedo_color = Color(0.38, 0.43, 0.48)
+	material.roughness = 0.95
+	buildings.material_override = material
+	chunk.add_child(buildings)
+	add_child(chunk)
+	return chunk
+
 func _input(event: InputEvent) -> void:
+	if event is InputEventScreenTouch:
+		var view_size := get_viewport().get_visible_rect().size
+		var center := Vector2(309, view_size.y - 104)
+		if event.pressed and event.position.distance_to(center) < 92.0:
+			_joystick_active = true
+			_update_joystick(event.position)
+		elif not event.pressed and _joystick_active:
+			_joystick_active = false
+			_touch_pitch = 0.0
+			_touch_roll = 0.0
+			_joystick_knob.position = Vector2(281, view_size.y - 132.0)
+	elif event is InputEventScreenDrag and _joystick_active:
+		_update_joystick(event.position)
 	if event.is_action_pressed("camera_cycle"):
 		_cycle_camera()
 	elif event.is_action_pressed("pause_game"):
-		get_tree().paused = not get_tree().paused
-		if get_tree().paused:
-			status_label.text = "PAUSED — PRESS ESC TO RESUME"
+		aircraft.set_physics_process(not aircraft.is_physics_processing())
+		status_label.text = "PAUSED" if not aircraft.is_physics_processing() else "RESUMED"
