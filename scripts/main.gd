@@ -312,7 +312,7 @@ func _add_box(parent: Node3D, node_name: String, pos: Vector3, size: Vector3, co
 func _build_aircraft() -> void:
 	aircraft = FlightControllerScript.new()
 	aircraft.name = "Cessna172Skyhawk"
-	aircraft.position = Vector3(0, 1.5, 250)
+	aircraft.position = Vector3(0, 0.48, 250)
 	aircraft.rotation_degrees.y = 0
 	aircraft.sensitivity = aircraft_sensitivity_cache
 
@@ -353,12 +353,12 @@ func _build_aircraft() -> void:
 	_add_aircraft_part(aircraft, Vector3(0, 1.68, 3.18), Vector3(0.15, 0.10, 0.74), red)
 
 	# Fixed tricycle landing gear and rubber tyres.
-	_add_aircraft_part(aircraft, Vector3(-1.08, -0.62, 0.55), Vector3(0.10, 0.88, 0.10), dark)
-	_add_aircraft_part(aircraft, Vector3(1.08, -0.62, 0.55), Vector3(0.10, 0.88, 0.10), dark)
-	_add_aircraft_part(aircraft, Vector3(0, -0.68, -2.42), Vector3(0.10, 0.76, 0.10), dark)
-	_add_aircraft_mesh_part(aircraft, Vector3(-1.08, -1.10, 0.55), Vector3(0.16, 0.34, 0.34), dark, "LeftTyre", 90.0)
-	_add_aircraft_mesh_part(aircraft, Vector3(1.08, -1.10, 0.55), Vector3(0.16, 0.34, 0.34), dark, "RightTyre", 90.0)
-	_add_aircraft_mesh_part(aircraft, Vector3(0, -1.05, -2.42), Vector3(0.14, 0.27, 0.27), dark, "NoseTyre", 90.0)
+	_add_aircraft_part(aircraft, Vector3(-1.08, -0.02, 0.55), Vector3(0.10, 0.88, 0.10), dark)
+	_add_aircraft_part(aircraft, Vector3(1.08, -0.02, 0.55), Vector3(0.10, 0.88, 0.10), dark)
+	_add_aircraft_part(aircraft, Vector3(0, -0.02, -2.42), Vector3(0.10, 0.76, 0.10), dark)
+	_add_aircraft_mesh_part(aircraft, Vector3(-1.08, -0.31, 0.55), Vector3(0.16, 0.34, 0.34), dark, "LeftTyre", 90.0)
+	_add_aircraft_mesh_part(aircraft, Vector3(1.08, -0.31, 0.55), Vector3(0.16, 0.34, 0.34), dark, "RightTyre", 90.0)
+	_add_aircraft_mesh_part(aircraft, Vector3(0, -0.31, -2.42), Vector3(0.14, 0.27, 0.27), dark, "NoseTyre", 90.0)
 
 	# Two-blade propeller, animated with engine RPM.
 	_propeller = Node3D.new()
@@ -388,7 +388,7 @@ func _build_aircraft() -> void:
 	# One-shot tyre smoke/dust effect on runway contact; quality-scaled at runtime.
 	_landing_dust = GPUParticles3D.new()
 	_landing_dust.name = "LandingDust"
-	_landing_dust.position = Vector3(0, -1.05, 0.45)
+	_landing_dust.position = Vector3(0, -0.31, 0.45)
 	_landing_dust.amount = 48
 	_landing_dust.lifetime = 1.1
 	_landing_dust.one_shot = true
@@ -747,8 +747,9 @@ func _update_hud() -> void:
 	var altitude_ft := int(aircraft.altitude * 3.28084)
 	var vertical_fpm := int(aircraft.vertical_speed * 196.85)
 	var warning := "  STALL!" if aircraft.is_stall_warning() else ""
-	hud_label.text = "IAS %03d kt   ALT %05d ft\nHDG %03d°   V/S %+05d ft/min\nTHR %02d%%   GEAR %s   FLAPS %s%s" % [
-		speed, altitude_ft, int(aircraft.heading), vertical_fpm, int(aircraft.throttle * 100.0),
+	hud_label.text = "IAS %03d kt   ALT %05d ft\nHDG %03d°   V/S %+05d ft/min\nRPM %04d   AOA %+04.1f°   G %.1f\nTHR %02d%%   GEAR %s   FLAPS %s%s" % [
+		speed, altitude_ft, int(aircraft.heading), vertical_fpm, int(aircraft.engine_rpm),
+		aircraft.angle_of_attack, aircraft.load_factor, int(aircraft.throttle * 100.0),
 		"DOWN" if aircraft.landing_gear_down else "UP",
 		"ON" if aircraft.flaps_deployed else "OFF", warning
 	]
@@ -983,7 +984,7 @@ func _set_aircraft_type(_index: int) -> void:
 	aircraft.max_thrust = 2850.0
 	aircraft.mass_kg = 1111.0
 	aircraft.wing_area = 16.17
-	aircraft.stall_speed_kts = 48.0
+	aircraft.stall_speed_kts = 53.0
 	aircraft.stall_angle_deg = 15.5
 	status_label.text = "CESSNA 172 SKYHAWK"
 	_message_timer = 3.0
