@@ -11,24 +11,52 @@ permissions:
 
 jobs:
   export-android:
-    name: Export debug APK (Android arm64)
+    name: Validate project and export Android arm64 APK
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Set up Godot 4.5.1
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android build tools
+        run: sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Set up Godot 4.5.1 and export templates
         uses: chickensoft-games/setup-godot@v2
         with:
           version: 4.5.1
           use-dotnet: false
           include-templates: true
 
+      - name: Configure Godot Android SDK paths
+        run: |
+          mkdir -p "$HOME/.config/godot"
+          cat > "$HOME/.config/godot/editor_settings-4.tres" <<EOF
+          [gd_resource type="EditorSettings" format=3]
+          [resource]
+          export/android/android_sdk_path = "$ANDROID_HOME"
+          export/android/java_sdk_path = "$JAVA_HOME"
+          EOF
+
+      - name: Import and validate GDScript
+        run: |
+          godot --headless --editor --path . --quit
+          timeout 20s godot --headless --path . --quit-after 240
+
       - name: Export Android APK
         run: |
           mkdir -p build
-          godot --headless --path . --editor --quit
           godot --headless --path . --export-debug Android build/SkyPilot-debug.apk
+          test -s build/SkyPilot-debug.apk
+          file build/SkyPilot-debug.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
