@@ -27,7 +27,7 @@ var lift_slope := 5.0
 var zero_lift_drag := 0.032
 var induced_drag := 0.047
 var stall_angle_deg := 15.5
-var stall_speed_kts := 48.0
+var stall_speed_kts := 53.0
 
 var throttle := 0.0
 var flaps_deployed := false
@@ -111,7 +111,7 @@ func _physics_process(delta: float) -> void:
 	# C172-style propeller power model: available thrust falls with airspeed.
 	var propeller_efficiency := clampf(0.82 - absf(airspeed - 34.0) * 0.0025, 0.62, 0.84)
 	var power_thrust := MAX_ENGINE_POWER_W * propeller_efficiency / maxf(airspeed, 12.0)
-	var thrust := minf(STATIC_THRUST_N, power_thrust) * throttle
+	var thrust := minf(max_thrust, power_thrust) * throttle
 	engine_rpm = lerpf(800.0, 2700.0, throttle)
 
 	# Lift curve with a rounded post-stall break. Flaps increase camber and drag.
@@ -151,7 +151,7 @@ func _physics_process(delta: float) -> void:
 	var r_hat := _yaw_rate * WING_SPAN_M / (2.0 * maxf(airspeed, 8.0))
 	var beta := deg_to_rad(sideslip_deg)
 	var cl_moment := -0.12 * beta - 0.48 * p_hat + 0.075 * aileron
-	var cm_moment := -0.72 * alpha - 8.0 * q_hat - 0.85 * elevator
+	var cm_moment := -0.72 * alpha - 8.0 * q_hat + 0.85 * elevator
 	var cn_moment := 0.16 * beta - 0.28 * r_hat - 0.06 * p_hat + 0.11 * rudder
 	var roll_moment := dynamic_pressure * wing_area * WING_SPAN_M * cl_moment
 	var pitch_moment := dynamic_pressure * wing_area * MEAN_CHORD_M * cm_moment
@@ -162,7 +162,6 @@ func _physics_process(delta: float) -> void:
 	_yaw_rate += (yaw_moment / INERTIA_YAW) * delta
 
 	# Reduce control authority naturally at low airspeed; retain aerodynamic damping.
-	var authority := clampf(airspeed / 28.0, 0.0, 1.0)
 	if airspeed < 8.0:
 		_roll_rate = move_toward(_roll_rate, 0.0, delta * 0.10)
 		_pitch_rate = move_toward(_pitch_rate, 0.0, delta * 0.12)
@@ -173,15 +172,17 @@ func _physics_process(delta: float) -> void:
 
 	# Integrate body rotation as three angular rates rather than instant joystick rotation.
 	rotate_object_local(Vector3.RIGHT, _pitch_rate * delta)
-	rotate_object_local(Vector3.UP, _yaw_rate * delta)
-	rotate_object_local(Vector3.BACK, _roll_rate * delta)
+	rotate_object_local(Vector3.DOWN, _yaw_rate * delta)
+	rotate_object_local(Vector3.FORWARD, _roll_rate * delta)
 
 	# Rudder/aileron/elevator are aerodynamic controls, not direct attitude commands.
 	if is_on_floor():
 		var brake_input := _touch_brake or Input.is_action_pressed("brake")
 		if brake_input:
-			velocity.x = move_toward(velocity.x, 0.0, 2.8 * delta)
-			velocity.z = move_toward(velocity.z, 0.0, 5.5 * delta)
+			var horizontal_velocity := Vector3(velocity.x, 0.0, velocity.z)
+			horizontal_velocity = horizontal_velocity.move_toward(Vector3.ZERO, 5.5 * delta)
+			velocity.x = horizontal_velocity.x
+			velocity.z = horizontal_velocity.z
 			total_force.y = minf(total_force.y, 0.0)
 		# Nosewheel steering at taxi speeds.
 		if airspeed < 15.0:
@@ -194,7 +195,8 @@ func _physics_process(delta: float) -> void:
 
 	var bank_angle := absf(wrapf(rotation_degrees.z, -180.0, 180.0))
 	load_factor = lift_force.length() / maxf(mass_kg * 9.80665, 1.0)
-	_stall_warning = indicated_speed_kts < stall_speed_kts or absf(angle_of_attack) > stall_angle_deg - 2.0
+	var current_stall_speed := stall_speed_kts - (5.0 if flaps_deployed else 0.0)
+	_stall_warning = indicated_speed_kts < current_stall_speed or absf(angle_of_attack) > stall_angle_deg - 2.0
 	if is_on_floor():
 		if not _grounded_last_frame and ground_speed_kts > 18.0 and _touchdown_lock <= 0.0:
 			touchdown.emit(absf(vertical_speed))
