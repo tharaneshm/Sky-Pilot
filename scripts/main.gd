@@ -629,7 +629,7 @@ func _set_weather(mode: int) -> void:
 	_environment.fog_density = 0.012 if mode == 1 else 0.0
 	if mode == 2 and _rain == null:
 		_rain = GPUParticles3D.new()
-		_rain.amount = 450
+		_rain.amount = [100, 240, 360][_quality]
 		_rain.lifetime = 1.5
 		_rain.visibility_aabb = AABB(Vector3(-45, -80, -45), Vector3(90, 100, 90))
 		var process_material := ParticleProcessMaterial.new()
