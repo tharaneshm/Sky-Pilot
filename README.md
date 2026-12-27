@@ -1,55 +1,63 @@
-# Sky Pilot
+# Sky Pilot ✈️
 
-A lightweight, offline-first Android flight simulator built with Godot 4.5.1 and GDScript.
+Sky Pilot is an offline-first mobile flight-simulator prototype built with Godot 4.5.1 and GDScript. The project targets Android arm64 and uses the Compatibility renderer.
 
-> Current milestone: Milestone 1 — first playable trainer aircraft. This is an early prototype; flight handling and device testing are still in progress.
+## Current feature set
 
-## Features in this build
+### Flight and aircraft
+- Trainer, airliner and jet performance presets.
+- Initial aerodynamic model with thrust, lift, induced/profile drag, gravity, angle of attack, stall response, flap lift, landing-gear drag and a ground-effect approximation.
+- Takeoff, flight, touchdown, hard-landing/crash detection and reset.
+- Three camera views: chase, cockpit and tower.
 
-- Procedural trainer aircraft and a simple airfield/runway.
-- Real-time trainer flight model with thrust, lift, drag, gravity, stall behaviour and a basic ground-effect approximation.
-- Throttle, pitch, roll, yaw, flaps, landing gear and wheel brakes.
-- Chase camera and live speed, altitude, heading and vertical-speed HUD.
-- Keyboard controls for desktop testing and touch buttons for Android.
-- No network permission or runtime internet dependency.
+### Controls and instruments
+- On-screen virtual joystick plus touch buttons for rudder, pitch, roll, brakes, flaps and landing gear.
+- Throttle slider and keyboard controls for desktop testing.
+- Adjustable control sensitivity saved locally.
+- Live IAS, altitude, heading, vertical speed, throttle, gear/flap state, stall warning and FPS display.
+
+### World and activities
+- Two procedural airports, runway markings, terminal/hangar buildings, a procedural city, ocean area, mountain range and moving cloud clusters.
+- Local scenery chunks generated around the aircraft and unloaded outside the active radius.
+- Five environment/flight presets: clear, fog, rain, day and night.
+- Ten selectable training activities: takeoff, climb/turn, circuit, waypoint, soft landing, coastal navigation, mountain pass, cross-country, night landing and weather landing.
+- Landing score feedback and waypoint progress.
+
+### Audio and performance
+- Procedural engine tone whose pitch and level respond to throttle and airspeed.
+- Low/balanced/high render-scale presets, instanced city/chunk geometry and distance-based visibility.
+- Offline operation; the Android preset does not request network access.
 
 ## Controls
 
 | Action | Keyboard | Touch |
 |---|---|---|
-| Pitch | W / S | PITCH + / - |
-| Roll | A / D | ROLL left / right |
-| Yaw | Q / E | YAW left / right |
+| Pitch | W / S | Virtual joystick or pitch buttons |
+| Roll | A / D | Virtual joystick or roll buttons |
+| Yaw | Q / E | Yaw buttons |
 | Throttle | R / F | Throttle slider |
 | Landing gear | G | GEAR |
 | Flaps | V | FLAPS |
 | Brakes | Space | BRAKE |
-| Reset | Shift + R | RESET |
+| Reset | Backspace | RESET |
+| Camera | C | CAM |
 
-## Run in Godot
+## Build and run
 
-1. Install Godot 4.5.1 with Android export templates.
-2. Open project.godot.
-3. Press F5 to run the main scene.
-4. To export locally, configure the Android SDK/JDK in Editor Settings and use the Android preset.
+1. Install Godot **4.5.1** and its Android export templates.
+2. Open `project.godot` and run the project with F5 for desktop testing.
+3. Configure Android SDK/JDK paths in Godot Editor Settings for a local Android export.
 
-## Android build
+GitHub Actions validates/imports the project and exports an Android arm64 debug APK on pushes and pull requests. The APK is attached as a workflow artifact. A prerelease is published when a successful build runs on `main`.
 
-Every push and pull request runs the Android arm64 debug export workflow. The APK is uploaded as a workflow artifact. Pushes to main also publish/update the prerelease Latest Android debug build.
-
-- [Latest GitHub Actions runs](https://github.com/tharaneshm/Sky-Pilot/actions)
+- [GitHub Actions](https://github.com/tharaneshm/Sky-Pilot/actions)
 - [GitHub Releases](https://github.com/tharaneshm/Sky-Pilot/releases)
+- [Milestone 1–5 development PR](https://github.com/tharaneshm/Sky-Pilot/pull/1)
 
-Install the APK on Android 10+ (enable installation from the source you used to download it). This is a debug build, not a Play Store release.
+## Important validation note
 
-## Roadmap
+This is a feature-complete first pass across the five planned development milestones, not a certified or fully tuned flight simulator. The flight coefficients are game approximations. Android installation, touch ergonomics, aircraft handling, device thermals, frame rate and memory use still require real-device testing. The CI APK build must pass before an installable build is advertised.
 
-- [x] Milestone 1 foundation: trainer aircraft, airfield, flight controls, HUD, Android export pipeline.
-- [ ] Milestone 2: refined touch joystick, sensitivity/calibration, camera modes and instrument polish.
-- [ ] Milestone 3: second airport, streamed terrain, missions and landing scoring.
-- [ ] Milestone 4: day/night, weather, clouds and original sound design.
-- [ ] Milestone 5: LOD, pooling, quality settings and device performance tuning.
+## Asset policy
 
-## License and assets
-
-All scene geometry and aircraft meshes in the current prototype are generated procedurally in GDScript. No third-party art or audio assets are included yet. See CREDITS.md for attribution policy.
+The current world, aircraft and UI geometry are generated procedurally. No third-party models, textures or sound recordings are included. Future external assets must be CC0/public-domain or project-created and listed in [CREDITS.md](CREDITS.md).
