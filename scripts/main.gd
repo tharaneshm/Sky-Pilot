@@ -42,6 +42,8 @@ var _mission_time := 0.0
 var _waypoint: Vector3
 var _waypoint_marker: MeshInstance3D
 var _weather_mode := 0
+var _weather_clock := 0.0
+var _wind_base := Vector3.ZERO
 var _night_mode := false
 var _sun: DirectionalLight3D
 var _environment: Environment
@@ -765,6 +767,9 @@ func _update_hud() -> void:
 	]
 
 func _update_world(delta: float) -> void:
+	_weather_clock += delta
+	if is_instance_valid(aircraft):
+		aircraft.wind_velocity = _wind_base + Vector3(sin(_weather_clock * 0.23) * 0.65, 0.0, cos(_weather_clock * 0.17) * 0.45)
 	for cloud in _clouds:
 		cloud.position.x += delta * 3.2
 		if cloud.position.x > 2500:
@@ -805,8 +810,9 @@ func _set_quality(index: int) -> void:
 
 func _set_weather(mode: int) -> void:
 	_weather_mode = mode
+	_wind_base = [Vector3.ZERO, Vector3(1.5, 0.0, -1.0), Vector3(5.0, 0.0, -3.0)][mode]
 	_environment.fog_enabled = mode == 1
-	_environment.fog_density = 0.012 if mode == 1 else 0.0
+	_environment.fog_density = 0.012 if mode == 1 else 0.0012
 	if mode == 2 and _rain == null:
 		_rain = GPUParticles3D.new()
 		_rain.amount = [100, 240, 360][_quality]
