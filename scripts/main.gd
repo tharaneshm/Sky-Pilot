@@ -284,23 +284,59 @@ func _add_box(parent: Node3D, node_name: String, pos: Vector3, size: Vector3, co
 
 func _build_aircraft() -> void:
 	aircraft = FlightControllerScript.new()
-	aircraft.name = "TrainerAircraft"
-	aircraft.position = Vector3(0, 2.1, 250)
+	aircraft.name = "Cessna172Skyhawk"
+	aircraft.position = Vector3(0, 1.5, 250)
 	aircraft.rotation_degrees.y = 0
 	aircraft.sensitivity = aircraft_sensitivity_cache
+
+	# Fuselage collision volume aligned with the aircraft longitudinal axis.
 	var body_shape := CollisionShape3D.new()
 	var capsule := CapsuleShape3D.new()
-	capsule.radius = 0.72
-	capsule.height = 5.4
+	capsule.radius = 0.48
+	capsule.height = 7.6
 	body_shape.shape = capsule
-	body_shape.rotation_degrees.z = 90
+	body_shape.rotation_degrees.x = 90.0
 	aircraft.add_child(body_shape)
-	_add_aircraft_part(aircraft, Vector3(0, 0, 0), Vector3(1.35, 1.35, 6.2), Color(0.87, 0.9, 0.94))
-	_add_aircraft_part(aircraft, Vector3(0, 0.08, 0), Vector3(16.0, 0.22, 2.0), Color(0.92, 0.23, 0.10))
-	_add_aircraft_part(aircraft, Vector3(0, 0.88, 2.35), Vector3(6.0, 0.16, 1.0), Color(0.92, 0.23, 0.10))
-	_add_aircraft_part(aircraft, Vector3(0, 0.54, 2.75), Vector3(0.2, 1.7, 0.9), Color(0.92, 0.23, 0.10))
-	_add_aircraft_part(aircraft, Vector3(0, -0.65, 1.1), Vector3(0.18, 1.0, 0.18), Color(0.13, 0.14, 0.16))
-	_add_aircraft_part(aircraft, Vector3(0, -0.18, -2.55), Vector3(1.2, 0.8, 1.2), Color(0.14, 0.35, 0.55))
+
+	var white := Color(0.88, 0.90, 0.91)
+	var red := Color(0.72, 0.12, 0.075)
+	var dark := Color(0.055, 0.075, 0.09)
+	var glass := Color(0.10, 0.24, 0.31, 0.82)
+
+	# C172 high-wing silhouette: tapered-looking fuselage, cabin and tail group.
+	_add_aircraft_mesh_part(aircraft, Vector3(0, 0.12, 0), Vector3(0.42, 0.42, 3.9), white, "Fuselage", 0.0)
+	_add_aircraft_mesh_part(aircraft, Vector3(0, 0.06, -2.55), Vector3(0.46, 0.43, 1.45), white, "EngineCowling", 0.0)
+	_add_aircraft_mesh_part(aircraft, Vector3(0, 0.78, -0.72), Vector3(0.61, 0.48, 1.18), glass, "CabinCanopy", 0.18)
+	_add_aircraft_part(aircraft, Vector3(0, 0.94, -0.76), Vector3(1.18, 0.08, 0.12), dark)
+	_add_aircraft_part(aircraft, Vector3(0, 0.50, 0.25), Vector3(0.88, 0.07, 0.10), red)
+
+	# Main high wing and tail surfaces, sized close to the Skyhawk's published span.
+	_add_aircraft_part(aircraft, Vector3(0, 1.02, -0.28), Vector3(10.97, 0.16, 1.62), white)
+	_add_aircraft_part(aircraft, Vector3(0, 1.10, -0.28), Vector3(10.70, 0.035, 0.045), red)
+	_add_aircraft_part(aircraft, Vector3(0, 0.55, 3.15), Vector3(3.35, 0.12, 0.92), white)
+	_add_aircraft_part(aircraft, Vector3(0, 1.12, 3.18), Vector3(0.13, 1.18, 0.82), white)
+	_add_aircraft_part(aircraft, Vector3(0, 1.68, 3.18), Vector3(0.15, 0.10, 0.74), red)
+
+	# Fixed tricycle landing gear and rubber tyres.
+	_add_aircraft_part(aircraft, Vector3(-1.08, -0.62, 0.55), Vector3(0.10, 0.88, 0.10), dark)
+	_add_aircraft_part(aircraft, Vector3(1.08, -0.62, 0.55), Vector3(0.10, 0.88, 0.10), dark)
+	_add_aircraft_part(aircraft, Vector3(0, -0.68, -2.42), Vector3(0.10, 0.76, 0.10), dark)
+	_add_aircraft_mesh_part(aircraft, Vector3(-1.08, -1.10, 0.55), Vector3(0.16, 0.34, 0.34), dark, "LeftTyre", 90.0)
+	_add_aircraft_mesh_part(aircraft, Vector3(1.08, -1.10, 0.55), Vector3(0.16, 0.34, 0.34), dark, "RightTyre", 90.0)
+	_add_aircraft_mesh_part(aircraft, Vector3(0, -1.05, -2.42), Vector3(0.14, 0.27, 0.27), dark, "NoseTyre", 90.0)
+
+	# Two-blade propeller, animated with engine RPM.
+	_propeller = Node3D.new()
+	_propeller.name = "Propeller"
+	_propeller.position = Vector3(0, 0.10, -3.42)
+	aircraft.add_child(_propeller)
+	_add_aircraft_part(_propeller, Vector3(0, 0, 0), Vector3(0.12, 1.62, 0.10), dark)
+	_add_aircraft_part(_propeller, Vector3(0, 0, 0), Vector3(1.62, 0.12, 0.10), dark)
+	_add_aircraft_mesh_part(_propeller, Vector3.ZERO, Vector3(0.22, 0.24, 0.24), white, "Spinner", 90.0)
+
+	# Navigation lights are small emissive markers, not expensive point lights.
+	_add_aircraft_mesh_part(aircraft, Vector3(-5.35, 1.02, -0.28), Vector3(0.12, 0.12, 0.12), Color(0.9, 0.06, 0.04), "LeftNavLight", 0.0, true)
+	_add_aircraft_mesh_part(aircraft, Vector3(5.35, 1.02, -0.28), Vector3(0.12, 0.12, 0.12), Color(0.05, 0.22, 0.95), "RightNavLight", 0.0, true)
 	add_child(aircraft)
 
 func _add_aircraft_part(parent: Node3D, pos: Vector3, size: Vector3, color: Color) -> void:
@@ -311,8 +347,30 @@ func _add_aircraft_part(parent: Node3D, pos: Vector3, size: Vector3, color: Colo
 	mesh_instance.mesh = box
 	var material := StandardMaterial3D.new()
 	material.albedo_color = color
-	material.metallic = 0.16
-	material.roughness = 0.42
+	material.metallic = 0.12
+	material.roughness = 0.48
+	mesh_instance.material_override = material
+	parent.add_child(mesh_instance)
+
+func _add_aircraft_mesh_part(parent: Node3D, pos: Vector3, size: Vector3, color: Color, node_name: String, rotation_x: float = 0.0, emissive: bool = false) -> void:
+	var mesh_instance := MeshInstance3D.new()
+	mesh_instance.name = node_name
+	mesh_instance.position = pos
+	mesh_instance.rotation_degrees.x = rotation_x
+	mesh_instance.scale = size
+	var sphere := SphereMesh.new()
+	sphere.radius = 0.5
+	sphere.height = 1.0
+	mesh_instance.mesh = sphere
+	var material := StandardMaterial3D.new()
+	material.albedo_color = color
+	material.metallic = 0.10
+	material.roughness = 0.28 if node_name == "CabinCanopy" else 0.52
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA if color.a < 1.0 else BaseMaterial3D.TRANSPARENCY_DISABLED
+	material.emission_enabled = emissive
+	if emissive:
+		material.emission = color
+		material.emission_energy_multiplier = 1.6
 	mesh_instance.material_override = material
 	parent.add_child(mesh_instance)
 
@@ -448,10 +506,8 @@ func _build_hud() -> void:
 	plane_picker = OptionButton.new()
 	plane_picker.position = Vector2(233, 320)
 	plane_picker.size = Vector2(150, 34)
-	plane_picker.add_item("Trainer")
-	plane_picker.add_item("Airliner")
-	plane_picker.add_item("Jet")
-	plane_picker.item_selected.connect(_set_aircraft_type)
+	plane_picker.add_item("Cessna 172")
+	plane_picker.disabled = true
 	root.add_child(plane_picker)
 
 	var start_button := _make_button(root, "START", Vector2(22, 266), Vector2(90, 42), false)
@@ -800,28 +856,14 @@ func _update_joystick(screen_position: Vector2) -> void:
 	_touch_pitch = clampf(-offset.y / 58.0, -1.0, 1.0)
 	_joystick_knob.position = Vector2(281, -132.0) + offset
 
-func _set_aircraft_type(index: int) -> void:
-	_aircraft_type = clampi(index, 0, 2)
-	match _aircraft_type:
-		0:
-			aircraft.max_thrust = 4500.0
-			aircraft.mass_kg = 1120.0
-			aircraft.wing_area = 16.2
-			aircraft.stall_speed_kts = 48.0
-			aircraft.stall_angle_deg = 15.0
-		1:
-			aircraft.max_thrust = 185000.0
-			aircraft.mass_kg = 45000.0
-			aircraft.wing_area = 180.0
-			aircraft.stall_speed_kts = 118.0
-			aircraft.stall_angle_deg = 14.0
-		2:
-			aircraft.max_thrust = 118000.0
-			aircraft.mass_kg = 16000.0
-			aircraft.wing_area = 65.0
-			aircraft.stall_speed_kts = 105.0
-			aircraft.stall_angle_deg = 13.0
-	status_label.text = ["TRAINER SELECTED", "AIRLINER SELECTED", "JET SELECTED"][_aircraft_type]
+func _set_aircraft_type(_index: int) -> void:
+	_aircraft_type = 0
+	aircraft.max_thrust = 2850.0
+	aircraft.mass_kg = 1111.0
+	aircraft.wing_area = 16.17
+	aircraft.stall_speed_kts = 48.0
+	aircraft.stall_angle_deg = 15.5
+	status_label.text = "CESSNA 172 SKYHAWK"
 	_message_timer = 3.0
 
 func _update_streaming(delta: float) -> void:
