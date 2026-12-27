@@ -3,7 +3,7 @@ extends Node3D
 const FlightControllerScript = preload("res://scripts/flight_controller.gd")
 const WORLD_LIMIT := 4200.0
 
-var aircraft
+var aircraft: FlightController
 var chase_camera: Camera3D
 var cockpit_camera: Camera3D
 var tower_camera: Camera3D
@@ -604,7 +604,7 @@ func _set_sensitivity(value: float) -> void:
 
 func _set_quality(index: int) -> void:
 	_quality = index
-	var scale := [0.72, 0.88, 1.0][index]
+	var scale: float = [0.72, 0.88, 1.0][index]
 	get_viewport().scaling_3d_scale = scale
 	_environment.sdfgi_enabled = false
 	_environment.volumetric_fog_enabled = false
@@ -637,7 +637,7 @@ func _set_weather(mode: int) -> void:
 		rain_mat.albedo_color = Color(0.68, 0.82, 0.94, 0.65)
 		rain_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		rain_visual.material_override = rain_mat
-		_rain.draw_pass_1 = rain_visual
+		_rain.draw_pass_1 = rain_visual.mesh
 		add_child(_rain)
 	if _rain:
 		_rain.emitting = mode == 2
