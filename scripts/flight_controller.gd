@@ -75,7 +75,7 @@ func _physics_process(delta: float) -> void:
 	indicated_speed_kts = airspeed * 1.94384 * sqrt(maxf(1.0 - maxf(global_position.y, 0.0) / 9000.0, 0.55))
 	altitude = maxf(global_position.y, 0.0)
 	vertical_speed = velocity.y
-	heading = fposmod(rad_to_deg(atan2(-forward.x, -forward.z)), 360.0)
+	heading = fposmod(rad_to_deg(atan2(forward.x, -forward.z)), 360.0)
 	angle_of_attack = rad_to_deg(atan2(-relative_air_velocity.dot(aircraft_up), maxf(forward_speed, 1.0)))
 
 	var density := 1.225 * exp(-altitude / 8500.0)
@@ -115,8 +115,8 @@ func _physics_process(delta: float) -> void:
 	velocity = velocity.limit_length(125.0)
 	var control_authority := clampf(airspeed / 28.0, 0.10, 1.0)
 	rotate_object_local(Vector3.RIGHT, pitch_input * 0.72 * control_authority * delta)
-	rotate_object_local(Vector3.UP, yaw_input * 0.42 * control_authority * delta)
-	rotate_object_local(Vector3.BACK, roll_input * 1.05 * control_authority * delta)
+	rotate_object_local(Vector3.DOWN, yaw_input * 0.42 * control_authority * delta)
+	rotate_object_local(Vector3.FORWARD, roll_input * 1.05 * control_authority * delta)
 	move_and_slide()
 
 	_stall_warning = indicated_speed_kts < stall_speed_kts or absf(angle_of_attack) > stall_angle
