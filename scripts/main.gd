@@ -59,6 +59,7 @@ func _ready() -> void:
 	_build_cameras()
 	_build_audio()
 	_build_hud()
+	_set_aircraft_type(0)
 	aircraft.aircraft_crashed.connect(_on_crash)
 	aircraft.touchdown.connect(_on_touchdown)
 	_set_quality(_quality)
@@ -70,7 +71,7 @@ func _process(delta: float) -> void:
 		return
 	aircraft.set_touch_input(_touch_pitch, _touch_roll, _touch_yaw, _braking)
 	if is_instance_valid(throttle_slider):
-		aircraft.throttle = throttle_slider.value
+		throttle_slider.value = aircraft.throttle
 	_update_camera(delta)
 	_update_hud()
 	_update_world(delta)
@@ -408,6 +409,7 @@ func _build_hud() -> void:
 	throttle_slider.max_value = 1.0
 	throttle_slider.step = 0.01
 	throttle_slider.value = 0.0
+	throttle_slider.value_changed.connect(func(value: float): aircraft.throttle = value)
 	root.add_child(throttle_slider)
 
 	_make_hold_button(root, "PITCH +", Vector2(-188, -154), Vector2(82, 58), "pitch_up")
@@ -514,8 +516,8 @@ func _make_button(root: Control, label_text: String, offset: Vector2, button_siz
 
 func _set_touch_action(action: String, pressed: bool) -> void:
 	match action:
-		"pitch_up": _touch_pitch = -1.0 if pressed else 0.0
-		"pitch_down": _touch_pitch = 1.0 if pressed else 0.0
+		"pitch_up": _touch_pitch = 1.0 if pressed else 0.0
+		"pitch_down": _touch_pitch = -1.0 if pressed else 0.0
 		"roll_left": _touch_roll = -1.0 if pressed else 0.0
 		"roll_right": _touch_roll = 1.0 if pressed else 0.0
 		"yaw_left": _touch_yaw = -1.0 if pressed else 0.0
@@ -646,8 +648,8 @@ func _start_mission(index: int) -> void:
 			_waypoint = Vector3(0, 160, -1500)
 			status_label.text = "WAYPOINT RUN: FLY THROUGH THE RING"
 		5:
-			_waypoint = Vector3(0, 2, 250)
-			status_label.text = "SOFT LANDING: RETURN TO THE RUNWAY"
+			_waypoint = Vector3(0, 120, -1050)
+			status_label.text = "SOFT LANDING: FLY THE MARKER THEN LAND"
 		6:
 			_waypoint = Vector3(-900, 180, -900)
 			status_label.text = "COASTAL NAVIGATION: REACH THE COAST MARKER"
@@ -658,11 +660,14 @@ func _start_mission(index: int) -> void:
 			_waypoint = Vector3(1350, 180, -1500)
 			status_label.text = "CROSS-COUNTRY: FLY TO HIGHLAND"
 		9:
-			_waypoint = Vector3(0, 2, 250)
-			status_label.text = "NIGHT LANDING: RETURN TO COASTAL AIRPORT"
+			_waypoint = Vector3(0, 130, -1250)
+			if not _night_mode:
+				_toggle_day_night()
+			status_label.text = "NIGHT LANDING: FLY MARKER THEN LAND"
 		10:
-			_waypoint = Vector3(0, 2, 250)
-			status_label.text = "WEATHER LANDING: RETURN TO COASTAL AIRPORT"
+			_waypoint = Vector3(0, 140, -1300)
+			_set_weather(2)
+			status_label.text = "WEATHER LANDING: FLY MARKER THEN LAND"
 	if is_instance_valid(_waypoint_marker):
 		_waypoint_marker.position = _waypoint
 	_message_timer = 5.0
@@ -677,7 +682,11 @@ func _check_mission_progress() -> void:
 		_mission_complete = true
 		_mission_score = 800
 		status_label.text = "CLIMB AND TURN COMPLETE"
-	elif _mission_id in [3, 4, 6, 7, 8] and distance < 100.0:
+	elif _mission_id == 3 and distance < 100.0:
+		_waypoint = Vector3(0, 2, 250)
+		_waypoint_marker.position = _waypoint
+		status_label.text = "CIRCUIT MARKER REACHED — LAND NOW"
+	elif _mission_id in [4, 6, 7, 8] and distance < 100.0:
 		_mission_score = 500 if _mission_id != 8 else 750
 		_mission_complete = true
 		status_label.text = "WAYPOINT CLEARED — MISSION COMPLETE"
