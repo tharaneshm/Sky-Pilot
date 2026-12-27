@@ -50,6 +50,10 @@ var _fps_label: Label
 var _settings := ConfigFile.new()
 var _quality := 1
 var _engine_audio_enabled := true
+var _effect_frequency := 0.0
+var _effect_phase := 0.0
+var _effect_remaining := 0.0
+var audio_volume_slider: HSlider
 
 func _ready() -> void:
 	_setup_input_map()
@@ -353,6 +357,11 @@ func _update_engine_audio() -> void:
 	var frequency := 48.0 + aircraft.throttle * 95.0 + aircraft.airspeed * 0.08
 	for i in range(256):
 		var sample := sin(_audio_phase) * (0.025 + aircraft.throttle * 0.055)
+		if _effect_remaining > 0.0:
+			sample += sin(_effect_phase) * 0.055
+			_effect_phase = fposmod(_effect_phase + TAU * _effect_frequency / 22050.0, TAU)
+			_effect_remaining = maxf(_effect_remaining - 1.0 / 22050.0, 0.0)
+		sample += randf_range(-0.004, 0.004) * clampf(aircraft.airspeed / 80.0, 0.0, 1.0)
 		_audio_phase = fposmod(_audio_phase + TAU * frequency / 22050.0, TAU)
 		frames[i] = Vector2(sample, sample)
 	audio_playback.push_buffer(frames)
@@ -482,6 +491,21 @@ func _build_hud() -> void:
 	quality_picker.select(_quality)
 	quality_picker.item_selected.connect(_set_quality)
 	root.add_child(quality_picker)
+	var volume_label := Label.new()
+	volume_label.text = "MASTER VOLUME"
+	volume_label.position = Vector2(233, 365)
+	volume_label.add_theme_font_size_override("font_size", 12)
+	volume_label.add_theme_color_override("font_color", Color.WHITE)
+	root.add_child(volume_label)
+	audio_volume_slider = HSlider.new()
+	audio_volume_slider.position = Vector2(233, 388)
+	audio_volume_slider.size = Vector2(145, 26)
+	audio_volume_slider.min_value = 0.0
+	audio_volume_slider.max_value = 1.0
+	audio_volume_slider.step = 0.05
+	audio_volume_slider.value = 0.5
+	audio_volume_slider.value_changed.connect(_set_audio_volume)
+	root.add_child(audio_volume_slider)
 	_make_joystick(root)
 
 	var controls := Label.new()
@@ -567,6 +591,10 @@ func _update_world(delta: float) -> void:
 			cloud.position.x = -2500
 	if _rain:
 		_rain.global_position = aircraft.global_position + Vector3(0, 70, 0)
+
+func _set_audio_volume(value: float) -> void:
+	if is_instance_valid(audio_player):
+		audio_player.volume_db = linear_to_db(maxf(value, 0.001))
 
 func _set_sensitivity(value: float) -> void:
 	aircraft_sensitivity_cache = value
@@ -696,6 +724,8 @@ func _check_mission_progress() -> void:
 		status_label.text = "APPROACH THE RUNWAY AND LAND"
 
 func _on_touchdown(impact_speed: float) -> void:
+	_effect_frequency = 190.0 if impact_speed < 3.0 else 115.0
+	_effect_remaining = 0.32
 	var quality := clampf(1.0 - impact_speed / 9.0, 0.0, 1.0)
 	_mission_score += int(quality * 500.0)
 	if impact_speed < 2.5:
@@ -710,6 +740,8 @@ func _on_touchdown(impact_speed: float) -> void:
 	_message_timer = 8.0
 
 func _on_crash() -> void:
+	_effect_frequency = 62.0
+	_effect_remaining = 1.2
 	status_label.text = "CRASH — PRESS RESET"
 	_message_timer = 99999.0
 
