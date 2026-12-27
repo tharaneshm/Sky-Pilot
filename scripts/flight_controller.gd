@@ -31,6 +31,7 @@ var stall_speed_kts := 53.0
 
 var throttle := 0.0
 var flaps_deployed := false
+var flap_setting_deg := 0
 var landing_gear_down := true
 var crashed := false
 var airspeed := 0.0
@@ -77,10 +78,10 @@ func _physics_process(delta: float) -> void:
 	if crashed:
 		return
 
-	if Input.is_action_just_pressed("toggle_gear"):
-		landing_gear_down = not landing_gear_down
+	# C172 Skyhawk uses fixed tricycle landing gear.
+	landing_gear_down = true
 	if Input.is_action_just_pressed("toggle_flaps"):
-		flaps_deployed = not flaps_deployed
+		cycle_flaps()
 	if Input.is_action_pressed("throttle_up"):
 		throttle = minf(throttle + delta * 0.30, 1.0)
 	if Input.is_action_pressed("throttle_down"):
@@ -116,9 +117,10 @@ func _physics_process(delta: float) -> void:
 
 	# Lift curve with a rounded post-stall break. Flaps increase camber and drag.
 	var alpha := deg_to_rad(clampf(angle_of_attack, -28.0, 28.0))
-	var cl_max := 1.48 + (0.42 if flaps_deployed else 0.0)
-	var cl_linear := lift_slope * alpha + (0.32 if flaps_deployed else 0.0)
-	var stall_angle := deg_to_rad(stall_angle_deg + (2.0 if flaps_deployed else 0.0))
+	var flap_ratio := float(flap_setting_deg) / 30.0
+	var cl_max := 1.48 + 0.42 * flap_ratio
+	var cl_linear := lift_slope * alpha + 0.32 * flap_ratio
+	var stall_angle := deg_to_rad(stall_angle_deg + 2.0 * flap_ratio)
 	_stall_fraction = clampf((absf(alpha) - stall_angle) / deg_to_rad(12.0), 0.0, 1.0)
 	var cl := clampf(cl_linear, -cl_max, cl_max)
 	if _stall_fraction > 0.0:
@@ -126,8 +128,8 @@ func _physics_process(delta: float) -> void:
 	var cd := zero_lift_drag + induced_drag * cl * cl
 	if landing_gear_down:
 		cd += 0.018
-	if flaps_deployed:
-		cd += 0.035
+	if flap_setting_deg > 0:
+		cd += 0.035 * flap_ratio
 
 	var velocity_direction := relative_air_velocity.normalized() if airspeed > 0.1 else forward
 	var aircraft_up := global_transform.basis.y.normalized()
@@ -195,7 +197,7 @@ func _physics_process(delta: float) -> void:
 
 	var bank_angle := absf(wrapf(rotation_degrees.z, -180.0, 180.0))
 	load_factor = lift_force.length() / maxf(mass_kg * 9.80665, 1.0)
-	var current_stall_speed := stall_speed_kts - (5.0 if flaps_deployed else 0.0)
+	var current_stall_speed := stall_speed_kts - 5.0 * (float(flap_setting_deg) / 30.0)
 	_stall_warning = indicated_speed_kts < current_stall_speed or absf(angle_of_attack) > stall_angle_deg - 2.0
 	if is_on_floor():
 		if not _grounded_last_frame and ground_speed_kts > 18.0 and _touchdown_lock <= 0.0:
@@ -216,6 +218,10 @@ func _air_density(height_m: float) -> float:
 	var pressure_ratio := pow(temperature / 288.15, 5.25588)
 	return SEA_LEVEL_DENSITY * pressure_ratio * (288.15 / temperature)
 
+func cycle_flaps() -> void:
+	flap_setting_deg = (flap_setting_deg + 10) % 40
+	flaps_deployed = flap_setting_deg > 0
+
 func is_stall_warning() -> bool:
 	return _stall_warning
 
@@ -232,6 +238,8 @@ func reset_aircraft() -> void:
 	throttle = 0.0
 	landing_gear_down = true
 	flaps_deployed = false
+	flap_setting_deg = 0
+	landing_gear_down = true
 	_grounded_last_frame = false
 	_stall_fraction = 0.0
 	_pitch_rate = 0.0
