@@ -104,7 +104,7 @@ func _setup_input_map() -> void:
 		"roll_left": KEY_A, "roll_right": KEY_D,
 		"yaw_left": KEY_Q, "yaw_right": KEY_E,
 		"throttle_up": KEY_R, "throttle_down": KEY_F,
-		"toggle_gear": KEY_G, "toggle_flaps": KEY_V,
+		"toggle_flaps": KEY_V,
 		"brake": KEY_SPACE, "reset_plane": KEY_BACKSPACE,
 		"camera_cycle": KEY_C, "pause_game": KEY_ESCAPE
 	}
@@ -607,10 +607,10 @@ func _build_hud() -> void:
 	_make_hold_button(root, "YAW >", Vector2(-100, -88), Vector2(82, 58), "yaw_right")
 	_make_hold_button(root, "BRAKE", Vector2(-450, -286), Vector2(82, 52), "brake")
 
-	var gear := _make_button(root, "GEAR", Vector2(-364, -286), Vector2(78, 52))
-	gear.pressed.connect(func(): aircraft.landing_gear_down = not aircraft.landing_gear_down)
-	var flaps := _make_button(root, "FLAPS", Vector2(-278, -286), Vector2(78, 52))
-	flaps.pressed.connect(func(): aircraft.flaps_deployed = not aircraft.flaps_deployed)
+	var gear := _make_button(root, "FIXED GEAR", Vector2(-364, -286), Vector2(78, 52))
+	gear.disabled = true
+	var flaps := _make_button(root, "FLAPS 0°", Vector2(-278, -286), Vector2(78, 52))
+	flaps.pressed.connect(aircraft.cycle_flaps)
 	var reset := _make_button(root, "RESET", Vector2(-192, -286), Vector2(78, 52))
 	reset.pressed.connect(_reset_flight)
 	camera_button = _make_button(root, "CAM", Vector2(-106, -286), Vector2(70, 52))
@@ -750,8 +750,8 @@ func _update_hud() -> void:
 	hud_label.text = "IAS %03d kt   ALT %05d ft\nHDG %03d°   V/S %+05d ft/min\nRPM %04d   AOA %+04.1f°   G %.1f\nTHR %02d%%   GEAR %s   FLAPS %s%s" % [
 		speed, altitude_ft, int(aircraft.heading), vertical_fpm, int(aircraft.engine_rpm),
 		aircraft.angle_of_attack, aircraft.load_factor, int(aircraft.throttle * 100.0),
-		"DOWN" if aircraft.landing_gear_down else "UP",
-		"ON" if aircraft.flaps_deployed else "OFF", warning
+		"FIXED",
+		"%02d°" % aircraft.flap_setting_deg, warning
 	]
 	_fps_label.text = "%d FPS" % Engine.get_frames_per_second()
 	var waypoint_distance := aircraft.global_position.distance_to(_waypoint)
