@@ -49,9 +49,13 @@ jobs:
           EOF
 
       - name: Import and validate GDScript
+        shell: bash
         run: |
-          godot --headless --editor --path . --quit
-          timeout 20s godot --headless --path . --quit-after 240
+          set -o pipefail
+          godot --headless --editor --path . --quit 2>&1 | tee /tmp/godot-import.log
+          if grep -E "SCRIPT ERROR|Parse Error|Failed to load script" /tmp/godot-import.log; then exit 1; fi
+          timeout 20s godot --headless --path . --quit-after 240 2>&1 | tee /tmp/godot-runtime.log
+          if grep -E "SCRIPT ERROR|Parse Error|Failed to load script" /tmp/godot-runtime.log; then exit 1; fi
 
       - name: Export Android APK
         run: |
