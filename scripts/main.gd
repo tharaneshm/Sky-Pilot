@@ -180,7 +180,7 @@ func _add_airport(origin: Vector3, airport_name: String, yaw: float) -> void:
 		_add_box(self, "Runway Centreline", p, Vector3(1.5, 0.04, 20), Color(0.92, 0.92, 0.83), false, yaw)
 	# Threshold bars and touchdown-zone aiming marks.
 	for side in [-1.0, 1.0]:
-		var end_z := side * 326.0
+		var end_z: float = side * 326.0
 		for stripe in range(-4, 5):
 			var stripe_pos := origin + runway_basis * Vector3(stripe * 3.0, 0.19, end_z)
 			_add_box(self, "Runway Threshold Mark", stripe_pos, Vector3(1.5, 0.035, 18.0), Color(0.94, 0.94, 0.88), false, yaw)
